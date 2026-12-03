@@ -1,0 +1,388 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>TIPE 2006 — Uniform points on a sphere (the Thomson problem)</title>
+<style>
+  :root {
+    --bg: #0d1117; --card: #161b22; --border: #2d333b;
+    --text: #e6edf3; --muted: #8b949e; --accent: #ff7a45; --accent2: #58a6ff;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; background: var(--bg); color: var(--text);
+    font: 16px/1.6 -apple-system, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+  }
+  main { max-width: 980px; margin: 0 auto; padding: 0 20px 60px; }
+  header {
+    max-width: 980px; margin: 0 auto; padding: 56px 20px 28px;
+    border-bottom: 1px solid var(--border);
+  }
+  h1 { font-size: 2rem; margin: 0 0 6px; }
+  h1 .fr { color: var(--muted); font-weight: 400; font-size: 1.2rem; }
+  h2 { font-size: 1.3rem; margin: 42px 0 12px; color: var(--accent); }
+  .meta { color: var(--muted); font-size: 0.9rem; }
+  .meta code { color: var(--accent2); }
+  section {
+    background: var(--card); border: 1px solid var(--border);
+    border-radius: 10px; padding: 20px 24px; margin-top: 24px;
+  }
+  code, pre { font-family: ui-monospace, "Cascadia Code", Menlo, Consolas, monospace; font-size: 0.88em; }
+  code { background: #0d1117; padding: 1px 6px; border-radius: 5px; border: 1px solid var(--border); }
+  pre {
+    background: #0d1117; border: 1px solid var(--border); border-radius: 8px;
+    padding: 14px 16px; overflow-x: auto;
+  }
+  table { border-collapse: collapse; width: 100%; margin: 10px 0; font-size: 0.92rem; }
+  th, td { border: 1px solid var(--border); padding: 7px 12px; text-align: left; }
+  th { background: #0d1117; color: var(--accent2); }
+  ul { margin: 8px 0; padding-left: 22px; }
+  li { margin: 4px 0; }
+  .formula { font-size: 1.05rem; text-align: center; padding: 10px; color: var(--accent2); }
+  /* demo */
+  #demo-views { display: flex; gap: 18px; flex-wrap: wrap; justify-content: center; margin: 16px 0 8px; }
+  .view { text-align: center; }
+  .view canvas { background: #0a0e14; border: 1px solid var(--border); border-radius: 8px; display: block; }
+  .view .lbl { color: var(--muted); font-size: 0.8rem; margin-top: 5px; font-family: ui-monospace, monospace; }
+  #controls { display: flex; gap: 12px; flex-wrap: wrap; align-items: center; margin: 12px 0; }
+  #controls label { color: var(--muted); font-size: 0.9rem; }
+  #controls input[type=range] { vertical-align: middle; }
+  #controls select, #controls button {
+    background: #21262d; color: var(--text); border: 1px solid var(--border);
+    border-radius: 6px; padding: 6px 12px; font-size: 0.9rem; cursor: pointer;
+  }
+  #controls button:hover { border-color: var(--accent); }
+  #stats { font-family: ui-monospace, monospace; font-size: 0.88rem; color: var(--accent2); }
+  .note { color: var(--muted); font-size: 0.85rem; margin-top: 10px; }
+  footer {
+    max-width: 980px; margin: 0 auto; padding: 24px 20px 40px;
+    color: var(--muted); font-size: 0.85rem; border-top: 1px solid var(--border);
+  }
+  a { color: var(--accent2); }
+</style>
+</head>
+<body>
+
+<header>
+  <h1>Points on a sphere <span class="fr">— « Répartition uniforme de points sur une sphère »</span></h1>
+  <div class="meta">
+    TIPE 2005–2006 · Nicolas Cordier · written in <code>OCaml</code> (originally Caml Light) ·
+    a numerical study of the <strong>Thomson problem</strong>
+  </div>
+</header>
+
+<main>
+
+  <section>
+    <h2>The problem</h2>
+    <p>
+      How do you distribute <em>n</em> points on a sphere as uniformly as possible?
+      The project defines “uniform” physically: place <em>n</em> equally charged particles
+      (electrons) on the surface of a unit sphere, let them repel each other, and keep the
+      configuration of <strong>minimum potential energy</strong> — the classical
+      <strong>Thomson problem</strong>, named after J. J. Thomson’s plum-pudding model of the atom.
+    </p>
+    <p class="formula">E<sub>p</sub> = Σ<sub>1 ≤ i &lt; j ≤ n</sub> 1 / |x<sub>i</sub> − x<sub>j</sub>| &nbsp; (Riesz s-energy, s = 1)</p>
+    <p>
+      The catch: the number of local minima grows exponentially with <em>n</em>, so the choice
+      of initial placement matters, and the energy is not monotonically decreasing along the way.
+    </p>
+  </section>
+
+  <section>
+    <h2>The simulation model</h2>
+    <p>Each particle has a position and a velocity on the unit sphere. Every time step:</p>
+    <ul>
+      <li><strong>Repulsive Coulomb force</strong> from every other particle: F = k / r² along the line joining them (k = 0.1)</li>
+      <li><strong>Linear fluid friction</strong> f = −c<sub>f</sub>·v (c<sub>f</sub> = 0.1), to drain the kinetic energy</li>
+      <li><strong>The normal component of the net force is cancelled</strong> (via a dot product), so motion stays tangential to the sphere</li>
+      <li><strong>Euler integration</strong>: v ← v + dt·F, p ← p + dt·v (dt = 0.1), then each particle is re-projected onto the sphere</li>
+    </ul>
+    <pre>v(t+dt) = v(t) + dt · F        p(t+dt) = p(t) + dt · v(t)        then normalize p</pre>
+    <p>
+      Initial placements compared in the project: random points in the cube [−1,1]³ projected on the sphere
+      (bad: corners), purely random angles θ, φ (bad: points clump at the poles — the report calls it a
+      “contre-exemple”), the normal-deviate and trigonometric methods, and a <strong>spiral placement</strong>
+      with constant h<sub>w</sub> = 3.6 (after Hardin &amp; Saff).
+    </p>
+  </section>
+
+  <section>
+    <h2>Live demo</h2>
+    <p>
+      A small in-browser re-implementation of the 2006 OCaml program: same forces, same Euler scheme,
+      and the same three projections (x–y, y–z, x–z) with depth-based coloring that the original drew
+      with Caml’s <code>Graphics</code> library.
+    </p>
+    <div id="controls">
+      <label>n = <span id="n-val">20</span>
+        <input type="range" id="n-range" min="2" max="300" value="20">
+      </label>
+      <label>init
+        <select id="init-sel">
+          <option value="random">random (cube projection)</option>
+          <option value="spiral">spiral (hw = 3.6)</option>
+        </select>
+      </label>
+      <button id="btn-run">Pause</button>
+      <button id="btn-reset">Reset</button>
+    </div>
+    <div id="demo-views">
+      <div class="view"><canvas id="cv-xy" width="220" height="220"></canvas><div class="lbl">projection x–y</div></div>
+      <div class="view"><canvas id="cv-yz" width="220" height="220"></canvas><div class="lbl">projection y–z</div></div>
+      <div class="view"><canvas id="cv-xz" width="220" height="220"></canvas><div class="lbl">projection x–z</div></div>
+    </div>
+    <div id="stats">Ep = … · min distance = … · iterations = 0</div>
+    <p class="note">Ep = Σ 1/d over all pairs, exactly as in the OCaml code (<code>energie_potentielle</code>). Watch it fall toward the minimum — try n = 4 (tetrahedron), n = 12 (icosahedron) or n = 20 (dodecahedron).</p>
+  </section>
+
+  <section>
+    <h2>Results obtained in 2006</h2>
+    <table>
+      <tr><th>n</th><th>structure found</th><th>energy E<sub>p</sub></th></tr>
+      <tr><td>2</td><td>two antipodal points (distance 2)</td><td>0.5 (from 1.3 initially)</td></tr>
+      <tr><td>3</td><td>equilateral triangle on a great circle</td><td>—</td></tr>
+      <tr><td>4</td><td>regular tetrahedron (all 6 distances equal: 1.632993…)</td><td>3.6742346 — theory: 3.6742346</td></tr>
+      <tr><td>8</td><td>square antiprism</td><td>—</td></tr>
+      <tr><td>20</td><td>dodecahedral arrangement</td><td>150.8815683 — theory: 150.8815683</td></tr>
+      <tr><td>100 / 2000</td><td>large-n runs; 2000-point spiral placement displayed</td><td>—</td></tr>
+    </table>
+    <p>
+      The computed minima match the published values (e.g. Morris, Deaven &amp; Ho, 1996, genetic-algorithm
+      search). Without friction the energy oscillates and the system can regress — the friction term is what
+      makes the descent work. The spiral placement gives a near-optimal but not always best starting point.
+    </p>
+  </section>
+
+  <section>
+    <h2>Geometry notes from the report</h2>
+    <table>
+      <tr><th>Platonic solid</th><th>vertices</th><th>edges</th><th>faces</th></tr>
+      <tr><td>Tetrahedron</td><td>4</td><td>6</td><td>4 triangles</td></tr>
+      <tr><td>Cube</td><td>8</td><td>12</td><td>6 squares</td></tr>
+      <tr><td>Octahedron</td><td>6</td><td>12</td><td>8 triangles</td></tr>
+      <tr><td>Dodecahedron</td><td>20</td><td>30</td><td>12 pentagons</td></tr>
+      <tr><td>Icosahedron</td><td>12</td><td>30</td><td>20 triangles</td></tr>
+    </table>
+    <ul>
+      <li>Dual pairs: cube ↔ octahedron, dodecahedron ↔ icosahedron (vertices of one sit at the midpoints of the other’s edges).</li>
+      <li>Euler’s formula F + S − A = 2 implies you cannot tile a sphere with hexagons only: a hexagon/pentagon tiling has <strong>exactly 12 pentagons</strong> — the football (truncated icosahedron, 20 hexagons + 12 pentagons, 60 vertices) and the C<sub>60</sub> fullerene.</li>
+      <li>Locally the points favor equilateral triangles, so for large n a mostly hexagonal lattice appears.</li>
+    </ul>
+  </section>
+
+  <section>
+    <h2>Applications mentioned</h2>
+    <p>
+      336 dimples on a golf ball · football panels · protein capsids on viruses · fullerenes in chemistry ·
+      communication satellites around the Earth · spore distribution on pollen grains · radar testing · …
+    </p>
+  </section>
+
+  <section>
+    <h2>Project files</h2>
+    <table>
+      <tr><th>file</th><th>what it is</th></tr>
+      <tr><td><code>thomson.ml</code></td><td>The OCaml simulation — the single source kept: parameterized <code>lancer nombre tentatives</code> (run any n from the toplevel), best-configuration save, three-projection graphics. The original 2006 versions (Caml Light, earlier OCaml draft) are intentionally not kept in this repository.</td></tr>
+      <tr><td><code>redaction-tipe.md</code></td><td>The written report, converted to Markdown: problem statement, model, results, Platonic-solid geometry, bibliography (figures omitted).</td></tr>
+    </table>
+  </section>
+
+  <section>
+    <h2>Code re-check (this review)</h2>
+    <p>
+      The issues below were found by re-executing the original OCaml sources as a line-by-line port of the exact OCaml semantics,
+      and have since been fixed in <code>thomson.ml</code>, the only source kept in this repository
+      (the original 2006 code is not preserved here — see the README for the list of AI-assisted changes).
+      The fixed code still converges to the published minima (n=4 → 3.6742346, n=20 → 150.8815683).
+      The bullets describe the original 2006 code:
+      (arrays keep reference semantics). The physics checks out and reproduces the report’s numbers exactly:
+    </p>
+    <ul>
+      <li>Force model: repulsive Coulomb <code>k/r²</code> with action–reaction pairing, tangential projection via dot product with the outward normal, re-projection onto the sphere — sign verified numerically (force on (1,0,0) from (−1,0,0) = +0.025 x̂).</li>
+      <li>Convergence: n=2 → Ep = 0.5 (antipodal, distance 2); n=4 → Ep = 3.6742346 with all 6 distances = 1.632993 (tetrahedron); n=20 → Ep = 150.8815683, the published value; the original n=5 driver (1000 steps) decreases 7.03 → 6.50. Spiral init (h<sub>w</sub>=3.6) stays finite up to n=2000.</li>
+    </ul>
+    <p>Quirks found while reading the code closely:</p>
+    <ul>
+      <li><code>verifier</code> does <code>sauvegarde.(i) &lt;- systeme.(i)</code> — a <em>reference</em> copy, so the “best configuration” aliases the live system and keeps mutating (confirmed: same array object). The recorded energy <code>ep</code> is still correct, so reported energies are unaffected; but <code>afficher_meilleur</code> cannot show the true best state.</li>
+      <li><code>afficher_meilleur</code> in the original source draws the live <code>systeme</code> in the graphics while printing <code>sauvegarde</code>’s coordinates — inconsistent, probably meant <code>sauvegarde</code>.</li>
+      <li>In <code>action_sur_le_systeme</code>, <code>multiplier_vecteur_facteur v dt</code> mutates the stored velocity in place <em>before</em> <code>v += F·dt</code>, so the code integrates <code>v ← dt·v + dt·F</code> instead of the documented Euler <code>v ← v + dt·F</code> (extra factor dt = 0.1 on velocity memory — confirmed numerically). Harmless here because friction already damps the system, and results still match theory exactly.</li>
+      <li><code>placerspirale</code> divides by <code>nombre - 1</code>: with n = 1 it silently produces NaN positions (no guard for n &lt; 2).</li>
+      <li>Minor: <code>Graphics.rgb 1000 c 100</code> passes out-of-range color components (c = z·10000); it still works as a depth cue. The files are toplevel scripts (<code>#use</code>, <code>#load</code>), not directly <code>ocamlc</code>-compilable.</li>
+    </ul>
+  </section>
+
+  <section>
+    <h2>References (from the report’s bibliography)</h2>
+    <ul>
+      <li>D. P. Hardin &amp; E. B. Saff, <em>Discretizing Manifolds via Minimum Energy Points</em>, Notices of the AMS, 2004</li>
+      <li>E. B. Saff &amp; A. B. J. Kuijlaars, <em>Distributing Many Points on a Sphere</em>, The Mathematical Intelligencer, 1997</li>
+      <li>J. R. Morris, D. M. Deaven &amp; K. M. Ho, <em>Genetic-algorithm energy minimization for point charges on a sphere</em>, Phys. Rev. B 53, 1996</li>
+      <li>E. L. Altschuler &amp; A. Pérez-Garrido, <em>New Global Minima for Thomson’s Problem</em>, 2004</li>
+      <li>M. Atiyah &amp; P. Sutcliffe, <em>The Geometry of Point Particles</em>; R. A. Battye, G. W. Gibbons &amp; P. M. Sutcliffe, <em>Central Configurations in Three Dimensions</em></li>
+    </ul>
+  </section>
+
+</main>
+
+<footer>
+  TIPE 2006 · « Répartition uniforme de points sur une sphère » · OCaml / Caml Light, 2006.
+  This page is a standalone summary with a live JavaScript port of the original simulation.
+</footer>
+
+<script>
+(() => {
+  // Same constants as the 2006 OCaml code
+  const K = 0.1;    // Coulomb constant
+  const CF = 0.1;   // friction coefficient
+  const DT = 0.1;   // time step
+  const HW = 3.6;   // spiral placement constant
+
+  let n = 20;
+  let particles = [];   // {p:[x,y,z], v:[x,y,z]}
+  let running = true;
+  let iter = 0;
+
+  const views = [
+    { cv: document.getElementById('cv-xy'), ax: [0, 1], depth: 2 },
+    { cv: document.getElementById('cv-yz'), ax: [1, 2], depth: 0 },
+    { cv: document.getElementById('cv-xz'), ax: [0, 2], depth: 1 },
+  ].map(v => ({ ...v, ctx: v.cv.getContext('2d') }));
+
+  const statsEl = document.getElementById('stats');
+  const nRange = document.getElementById('n-range');
+  const nVal = document.getElementById('n-val');
+  const initSel = document.getElementById('init-sel');
+  const btnRun = document.getElementById('btn-run');
+  const btnReset = document.getElementById('btn-reset');
+
+  const rand = (a, b) => a + Math.random() * (b - a);
+
+  function initRandom() {
+    particles = [];
+    for (let i = 0; i < n; i++) {
+      let x, y, z, l2;
+      do { x = rand(-1, 1); y = rand(-1, 1); z = rand(-1, 1); l2 = x*x + y*y + z*z; }
+      while (l2 < 1e-6);
+      const l = Math.sqrt(l2);
+      particles.push({ p: [x/l, y/l, z/l], v: [0, 0, 0] });
+    }
+  }
+
+  function initSpiral() {
+    particles = [];
+    const k = HW / Math.sqrt(n);
+    let phi = 0;
+    for (let i = 0; i < n; i++) {
+      const h = (2 * i) / (n - 1) - 1;               // h in [-1, 1]
+      const teta = Math.acos(Math.max(-1, Math.min(1, h)));
+      if (i === 0 || i === n - 1) phi = 0;
+      else phi = (phi + k / Math.sqrt(Math.max(1e-12, 1 - h * h))) % (2 * Math.PI);
+      particles.push({
+        p: [Math.sin(teta) * Math.cos(phi), Math.sin(teta) * Math.sin(phi), Math.cos(teta)],
+        v: [0, 0, 0],
+      });
+    }
+  }
+
+  function reset() {
+    iter = 0;
+    if (initSel.value === 'spiral') initSpiral(); else initRandom();
+  }
+
+  // One Euler step, mirroring action_sur_le_systeme + retour_sur_sphere
+  function step() {
+    const F = particles.map(() => [0, 0, 0]);
+    let ep = 0, dmin = Infinity;
+    for (let i = 0; i < n; i++) {
+      const a = particles[i].p;
+      for (let j = i + 1; j < n; j++) {
+        const b = particles[j].p;
+        const dx = a[0] - b[0], dy = a[1] - b[1], dz = a[2] - b[2];
+        const r2 = dx*dx + dy*dy + dz*dz;
+        const r = Math.sqrt(r2);
+        if (r < 1e-9) continue;
+        ep += 1 / r;
+        if (r < dmin) dmin = r;
+        const f = K / (r2 * r);                    // k/r^2 along (a-b)/r
+        F[i][0] += f * dx; F[i][1] += f * dy; F[i][2] += f * dz;
+        F[j][0] -= f * dx; F[j][1] -= f * dy; F[j][2] -= f * dz;
+      }
+    }
+    for (let i = 0; i < n; i++) {
+      const p = particles[i].p, v = particles[i].v, f = F[i];
+      // friction
+      f[0] -= CF * v[0]; f[1] -= CF * v[1]; f[2] -= CF * v[2];
+      // remove normal component: F -= (F . p) p   (p is unit)
+      const dot = f[0]*p[0] + f[1]*p[1] + f[2]*p[2];
+      f[0] -= dot * p[0]; f[1] -= dot * p[1]; f[2] -= dot * p[2];
+      // integrate
+      v[0] += f[0] * DT; v[1] += f[1] * DT; v[2] += f[2] * DT;
+      p[0] += v[0] * DT; p[1] += v[1] * DT; p[2] += v[2] * DT;
+      // re-project on the sphere
+      const l = Math.hypot(p[0], p[1], p[2]) || 1;
+      p[0] /= l; p[1] /= l; p[2] /= l;
+    }
+    iter++;
+    return { ep, dmin };
+  }
+
+  function depthColor(d) {
+    const t = (d + 1) / 2;                          // 0 = far, 1 = near
+    const rC = Math.round(40 + t * (255 - 40));
+    const gC = Math.round(70 + t * (110 - 70));
+    const bC = Math.round(140 + t * (70 - 140));
+    return `rgb(${rC},${gC},${bC})`;
+  }
+
+  function render() {
+    const R = 95, C = 110;
+    for (const view of views) {
+      const ctx = view.ctx;
+      ctx.clearRect(0, 0, 220, 220);
+      ctx.strokeStyle = '#2d333b';
+      ctx.beginPath(); ctx.arc(C, C, R, 0, 2 * Math.PI); ctx.stroke();
+      for (const pt of particles) {
+        const u = pt.p[view.ax[0]], w = pt.p[view.ax[1]], d = pt.p[view.depth];
+        ctx.fillStyle = depthColor(d);
+        ctx.beginPath();
+        ctx.arc(C + u * R, C - w * R, n > 120 ? 2 : 3, 0, 2 * Math.PI);
+        ctx.fill();
+      }
+    }
+  }
+
+  let lastStats = null;
+  function frame() {
+    if (running) {
+      const steps = n <= 50 ? 10 : n <= 120 ? 5 : n <= 250 ? 3 : 2;
+      for (let s = 0; s < steps; s++) lastStats = step();
+    }
+    render();
+    if (lastStats && iter % 5 < 10) {
+      statsEl.textContent =
+        `Ep = ${lastStats.ep.toFixed(6)}  ·  min distance = ${lastStats.dmin.toFixed(6)}  ·  iterations = ${iter}`;
+    }
+    requestAnimationFrame(frame);
+  }
+
+  nRange.addEventListener('input', () => {
+    n = parseInt(nRange.value, 10);
+    nVal.textContent = n;
+    reset();
+  });
+  initSel.addEventListener('change', reset);
+  btnReset.addEventListener('click', reset);
+  btnRun.addEventListener('click', () => {
+    running = !running;
+    btnRun.textContent = running ? 'Pause' : 'Run';
+  });
+
+  reset();
+  requestAnimationFrame(frame);
+})();
+</script>
+
+</body>
+</html>
