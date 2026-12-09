@@ -102,7 +102,7 @@
     <pre>v(t+dt) = v(t) + dt · F        p(t+dt) = p(t) + dt · v(t)        then normalize p</pre>
     <p>
       Initial placements compared in the project: random points in the cube [−1,1]³ projected on the sphere
-      (bad: corners), purely random angles θ, φ (bad: points clump at the poles — the report calls it a
+      (bad: corners), purely random angles θ, φ (bad: points clump at the poles — the code comments call it a
       “contre-exemple”), the normal-deviate and trigonometric methods, and a <strong>spiral placement</strong>
       with constant h<sub>w</sub> = 3.6 (after Hardin &amp; Saff).
     </p>
@@ -184,24 +184,24 @@
     <h2>Project files</h2>
     <table>
       <tr><th>file</th><th>what it is</th></tr>
-      <tr><td><code>thomson.ml</code></td><td>The OCaml simulation — the single source kept: parameterized <code>lancer nombre tentatives</code> (run any n from the toplevel), best-configuration save, three-projection graphics. The original 2006 versions (Caml Light, earlier OCaml draft) are intentionally not kept in this repository.</td></tr>
-      <tr><td><code>redaction-tipe.md</code></td><td>The written report, converted to Markdown: problem statement, model, results, Platonic-solid geometry, bibliography (figures omitted).</td></tr>
+      <tr><td><code>thomson.ml</code></td><td>The OCaml simulation — the single source kept in version control: parameterized <code>lancer nombre tentatives</code> (run any n from the toplevel), best-configuration save, three-projection graphics. The original 2006 source (<code>ocaml 38 bis avec nombre.ml</code>) is kept locally in <code>archive/</code> and intentionally not committed.</td></tr>
+      <tr><td><code>archive/</code></td><td>The original 2006 files, kept locally and intentionally not committed (git-ignored): the OCaml source, the written report <code>rédaction tipe sans les annexes.pdf</code> (problem statement, model, results, Platonic-solid geometry, bibliography) and <code>fiche synoptique actuelle.pdf</code>.</td></tr>
     </table>
   </section>
 
   <section>
     <h2>Code re-check (this review)</h2>
     <p>
-      The issues below were found by re-executing the original OCaml sources as a line-by-line port of the exact OCaml semantics,
-      and have since been fixed in <code>thomson.ml</code>, the only source kept in this repository
-      (the original 2006 code is not preserved here — see the README for the list of AI-assisted changes).
+      The issues below were found by re-executing the original 2006 source (<code>archive/ocaml 38 bis avec nombre.ml</code>)
+      as a line-by-line port of the exact OCaml semantics,
+      and have since been fixed in <code>thomson.ml</code>, the only source kept in version control
+      (the original is kept locally in <code>archive/</code>, not committed — see the README for the list of AI-assisted changes).
       The fixed code still converges to the published minima (n=4 → 3.6742346, n=20 → 150.8815683).
-      The bullets describe the original 2006 code:
-      (arrays keep reference semantics). The physics checks out and reproduces the report’s numbers exactly:
+      Re-running the original code (OCaml arrays keep reference semantics) shows the physics checks out and reproduces the report’s numbers exactly:
     </p>
     <ul>
       <li>Force model: repulsive Coulomb <code>k/r²</code> with action–reaction pairing, tangential projection via dot product with the outward normal, re-projection onto the sphere — sign verified numerically (force on (1,0,0) from (−1,0,0) = +0.025 x̂).</li>
-      <li>Convergence: n=2 → Ep = 0.5 (antipodal, distance 2); n=4 → Ep = 3.6742346 with all 6 distances = 1.632993 (tetrahedron); n=20 → Ep = 150.8815683, the published value; the original n=5 driver (1000 steps) decreases 7.03 → 6.50. Spiral init (h<sub>w</sub>=3.6) stays finite up to n=2000.</li>
+      <li>Convergence, as reported in the 2006 write-up: n=2 → Ep = 0.5 (antipodal, distance 2; 1.3 initially, after 65 000 iterations); n=4 → Ep = 3.6742346 with all 6 distances = 1.632993… (tetrahedron; 7.406… initially, 30 000 iterations); n=20 → Ep = 150.8815683, the published value. Spiral init (h<sub>w</sub>=3.6) stays finite up to n=2000 (the report displays a 2000-point spiral placement).</li>
     </ul>
     <p>Quirks found while reading the code closely:</p>
     <ul>

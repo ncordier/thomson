@@ -51,12 +51,14 @@ a **live JavaScript port** of the simulation — same forces, same Euler scheme,
 original's three projections (x–y, y–z, x–z) with depth coloring. Slider for *n*,
 random/spiral initialisation, live energy readout.
 
-## Repository layout
+## Project layout
+
+Only `README.md`, `thomson.ml` and `index.html` are tracked in git; `archive/` is git-ignored on purpose.
 
 | file | what it is |
 |------|------------|
-| `thomson.ml` | the **OCaml** simulation — the single source kept; `lancer nombre tentatives` runs any n (e.g. `lancer 20 1000`). The original 2006 versions were removed and are intentionally not kept in this repository |
-| `redaction-tipe.md` | the 2006 written report, converted to Markdown: model, results, geometry, bibliography (figures omitted) |
+| `thomson.ml` | the **OCaml** simulation — the single source kept in version control; `lancer nombre tentatives` runs any n (e.g. `lancer 20 1000`) |
+| `archive/` | the original 2006 files, kept locally and **intentionally not committed** (git-ignored): `ocaml 38 bis avec nombre.ml` (the source `thomson.ml` was derived from), `rédaction tipe sans les annexes.pdf` (the written report) and `fiche synoptique actuelle.pdf` |
 | `README.md` | this file |
 | `index.html` | project webpage + live demo (this README's companion) |
 
@@ -73,14 +75,15 @@ ocaml graphics.cma
 
 ## Changes made with AI assistance
 
-This repository was reworked with AI assistance; the **original 2006 code is intentionally
-not kept in the repository** (git history was squashed to a single commit), so the changes
-are listed here instead:
+This repository was reworked with AI assistance; the **original 2006 files are kept
+locally in `archive/` and intentionally not committed** (git history was squashed to a
+single commit), so the changes are listed here instead:
 
-- **Consolidation to one OCaml source**: the three original files (`caml 38.ml` in Caml
-  Light, `ocaml 38.ml`, `ocaml 38 bis avec nombre.ml`) were reduced to a single file,
-  `thomson.ml` — the parameterized OCaml version (`lancer nombre tentatives`), renamed to
-  remove spaces from the filename.
+- **Consolidation to one OCaml source**: the original 2006 source kept in `archive/`
+  (`ocaml 38 bis avec nombre.ml` — the parameterized OCaml version with
+  `lancer nombre tentatives`; the report notes the program was written in Caml Light and
+  then adapted to OCaml) was cleaned up and kept as the single file `thomson.ml`, renamed
+  to remove the spaces from the filename.
 - **Bug fixes in `thomson.ml`** (each verified by re-running a line-by-line port of the
   code; it still converges to the published minima, n = 20 → 150.8815683):
   - `verifier` now deep-copies the best configuration — it previously stored array
@@ -91,9 +94,11 @@ are listed here instead:
     `v += dt·F` — the stored velocity was previously scaled in place by `dt`;
   - `placerspirale` is guarded for `n < 2` (previously a silent NaN from a division by
     `nombre - 1`);
-  - depth colors are clamped to `Graphics.rgb`'s 0–255 range.
-- **Report**: `rédaction tipe.doc` was converted to `redaction-tipe.md` (text kept,
-  figures omitted).
+  - depth colors are mapped into `Graphics.rgb`'s 0–255 range (the original passed
+    `Graphics.rgb 1000 c 100` with `c = z·10000`).
+- **Report and synoptic sheet**: the originals (`rédaction tipe sans les annexes.pdf`,
+  `fiche synoptique actuelle.pdf`) are kept as-is in `archive/` and are intentionally not
+  committed; no converted copy is kept in this repository.
 - **Added**: `index.html` (project page with a live JavaScript port of the simulation)
   and this `README.md`.
 
@@ -104,4 +109,5 @@ are listed here instead:
 - J. R. Morris, D. M. Deaven & K. M. Ho, *Genetic-algorithm energy minimization for point charges on a sphere*, Phys. Rev. B 53, 1996
 - E. L. Altschuler & A. Pérez-Garrido, *New Global Minima for Thomson's Problem*, 2004
 
-(see the bibliography in `redaction-tipe.md` for the full list)
+(the full 2006 bibliography is in the original report and synoptic sheet, kept locally in
+`archive/` and not committed)
