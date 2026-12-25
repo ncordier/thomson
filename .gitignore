@@ -1,2 +1,5 @@
 # Fichiers originaux du projet TIPE 2006 — conservés localement, ne pas les commit
 archive/
+*.cmi
+*.cmo
+*.exe

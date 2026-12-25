@@ -7,100 +7,107 @@ written in **OCaml** (originally Caml Light).
 ## The problem
 
 Distribute *n* points on a sphere as uniformly as possible. The project defines
-"uniform" physically: place *n* equally charged particles on the unit sphere and keep
-the configuration of **minimum potential energy**:
+"uniform" physically: place *n* equally charged particles on the unit sphere and seek
+a configuration of minimum potential energy:
 
 ```
 Ep = Σ 1 / |xᵢ − xⱼ|      over all pairs i < j     (Riesz s-energy, s = 1)
 ```
 
 The number of local minima grows exponentially with *n*, so the initial placement
-matters and the energy is not monotonically decreasing.
+matters and the energy is not guaranteed to decrease monotonically.
 
-## The simulation
+## Simulation core
 
-Each particle has a position and a velocity on the unit sphere. Every time step:
+`simulation.ml` is a pure OCaml module with no graphics or toplevel dependencies.
+It provides:
 
-- repulsive **Coulomb force** `k / r²` from every other particle (k = 0.1)
-- linear **fluid friction** `−cf · v` (cf = 0.1) to drain kinetic energy
-- the **normal component of the net force is cancelled** (dot product), keeping the motion tangential
-- **explicit Euler** integration: `p += dt·v`, `v += dt·F` (dt = 0.1), then re-projection onto the sphere
+- pair energy and minimum-distance calculations;
+- repulsive Coulomb forces with action–reaction pairing (`k = 0.1`);
+- linear friction (`cf = 0.1`) and removal of the normal force component;
+- explicit Euler integration (`dt = 0.1`):
 
-Initial placements compared: random cube projection (bad: corners), random angles
-(bad: clumping at the poles), normal-deviate, trigonometric, and a **spiral** placement
-(hw = 3.6, after Hardin & Saff).
+  ```text
+  F = F(old positions, old velocities)
+  p(t+dt) = normalize(p(t) + dt · v(t))
+  v(t+dt) = v(t) + dt · F_tangential
+  ```
 
-## Results (matching published values)
+- deep-copying of the best configuration, checked after every step;
+- uniform, historical cube, historical angle, and spiral initializers.
 
-| n | structure found | Ep |
-|---|-----------------|----|
-| 2 | two antipodal points (distance 2) | 0.5 |
-| 4 | regular tetrahedron (all 6 distances = 1.632993…) | 3.6742346 |
-| 8 | square antiprism | — |
-| 20 | dodecahedral arrangement | 150.8815683 (theory: 150.8815683) |
+The displayed `Ep` is the dimensionless Riesz energy. The force constant `k` scales
+the dynamics and is not included in that displayed energy.
 
-The report also covers the Platonic solids, dual polyhedra (cube↔octahedron,
-dodecahedron↔icosahedron), Euler's formula (a hexagon/pentagon tiling of the sphere
-has exactly 12 pentagons — the football / C₆₀ fullerene), and applications (golf-ball
-dimples, virus capsids, satellites, radar testing, …).
+### Initializers
 
-## Try it live
+- `random_uniform`: sample `z` uniformly on `[-1, 1]` and the azimuth uniformly;
+  this gives a uniform distribution on the sphere.
+- `random_cube`: normalize a random cube point; retained as a deliberately
+  non-uniform historical comparison.
+- `random_angles`: sample `theta` and `phi` uniformly; retained as a deliberately
+  non-uniform historical comparison because it clusters points near the poles.
+- `spiral`: the Hardin–Saff-style spiral with `hw = 3.6`, including the `n = 1` case.
 
-Open [`index.html`](index.html) in any browser: a standalone page about the project with
-a **live JavaScript port** of the simulation — same forces, same Euler scheme, and the
-original's three projections (x–y, y–z, x–z) with depth coloring. Slider for *n*,
-random/spiral initialisation, live energy readout.
+## Build and test
+
+The pure tests do not require the graphics library:
+
+```sh
+make test
+```
+
+The graphical executable requires OCaml's `graphics` library:
+
+```sh
+make run N=20 STEPS=1000 INIT=uniform
+make run N=20 STEPS=1000 INIT=spiral
+```
+
+`INIT` also accepts `cube` and `angles`. The executable validates that `n >= 1`
+and `steps >= 0`. `Thomson.lancer n steps` remains available as a compatibility
+wrapper around the driver. `make clean` removes generated OCaml artifacts.
+
+The regression tests in `test_simulation.ml` cover:
+
+- the analytic antipodal energy `0.5` and distance `2`;
+- the regular tetrahedron's distance and energy;
+- explicit Euler's use of the old velocity for the position update;
+- deep copying of the saved best state;
+- single-particle spiral initialization and invalid particle counts.
+
+## Browser demo
+
+Open [`index.html`](index.html) in a browser. It provides the same force model and
+explicit Euler update order as the OCaml core, three projections with depth coloring,
+a live energy/minimum-distance readout, and selectable initializers. The cube and
+angle options are intentionally labelled as non-uniform.
 
 ## Project layout
 
-Only `README.md`, `thomson.ml` and `index.html` are tracked in git; `archive/` is git-ignored on purpose.
+| file | purpose |
+|------|---------|
+| `simulation.ml` | pure simulation core |
+| `thomson.ml` | three-projection graphics and driver |
+| `main.ml` | command-line argument handling |
+| `test_simulation.ml` | regression tests |
+| `Makefile` | test, graphical build, and clean targets |
+| `index.html` | project page and browser demo |
+| `archive/` | ignored local originals; not required for building or testing |
 
-| file | what it is |
-|------|------------|
-| `thomson.ml` | the **OCaml** simulation — the single source kept in version control; `lancer nombre tentatives` runs any n (e.g. `lancer 20 1000`) |
-| `archive/` | the original 2006 files, kept locally and **intentionally not committed** (git-ignored): `ocaml 38 bis avec nombre.ml` (the source `thomson.ml` was derived from), `rédaction tipe sans les annexes.pdf` (the written report) and `fiche synoptique actuelle.pdf` |
-| `README.md` | this file |
-| `index.html` | project webpage + live demo (this README's companion) |
+## Historical results
 
-### Running the OCaml code
+The original report reported, among other configurations:
 
-`thomson.ml` is written for the interactive toplevel (it starts with `#load`/`#use`
-directives and uses the `Graphics` library):
+| n | structure | Ep |
+|---|-----------|----|
+| 2 | two antipodal points | 0.5 |
+| 4 | regular tetrahedron | 3.6742346 |
+| 8 | square antiprism | — |
+| 20 | dodecahedral arrangement | 150.8815683 |
 
-```
-ocaml graphics.cma
-# #use "thomson.ml" ;;
-# lancer 20 1000 ;;
-```
-
-## Changes made with AI assistance
-
-This repository was reworked with AI assistance; the **original 2006 files are kept
-locally in `archive/` and intentionally not committed** (git history was squashed to a
-single commit), so the changes are listed here instead:
-
-- **Consolidation to one OCaml source**: the original 2006 source kept in `archive/`
-  (`ocaml 38 bis avec nombre.ml` — the parameterized OCaml version with
-  `lancer nombre tentatives`; the report notes the program was written in Caml Light and
-  then adapted to OCaml) was cleaned up and kept as the single file `thomson.ml`, renamed
-  to remove the spaces from the filename.
-- **Bug fixes in `thomson.ml`** (each verified by re-running a line-by-line port of the
-  code; it still converges to the published minima, n = 20 → 150.8815683):
-  - `verifier` now deep-copies the best configuration — it previously stored array
-    references, so the "saved" state kept mutating with the live system;
-  - `afficher_meilleur` now draws the saved configuration (it drew the live system while
-    printing the saved one);
-  - `action_sur_le_systeme` now implements the documented Euler scheme `p += dt·v`,
-    `v += dt·F` — the stored velocity was previously scaled in place by `dt`;
-  - `placerspirale` is guarded for `n < 2` (previously a silent NaN from a division by
-    `nombre - 1`);
-  - depth colors are mapped into `Graphics.rgb`'s 0–255 range (the original passed
-    `Graphics.rgb 1000 c 100` with `c = z·10000`).
-- **Report and synoptic sheet**: the originals (`rédaction tipe sans les annexes.pdf`,
-  `fiche synoptique actuelle.pdf`) are kept as-is in `archive/` and are intentionally not
-  committed; no converted copy is kept in this repository.
-- **Added**: `index.html` (project page with a live JavaScript port of the simulation)
-  and this `README.md`.
+These are historical report values, not a claim that this repository re-verified
+every large-`n` run. The analytic `n = 2` and `n = 4` cases are covered by tests.
 
 ## References
 
@@ -108,6 +115,3 @@ single commit), so the changes are listed here instead:
 - E. B. Saff & A. B. J. Kuijlaars, *Distributing Many Points on a Sphere*, Math. Intelligencer, 1997
 - J. R. Morris, D. M. Deaven & K. M. Ho, *Genetic-algorithm energy minimization for point charges on a sphere*, Phys. Rev. B 53, 1996
 - E. L. Altschuler & A. Pérez-Garrido, *New Global Minima for Thomson's Problem*, 2004
-
-(the full 2006 bibliography is in the original report and synoptic sheet, kept locally in
-`archive/` and not committed)

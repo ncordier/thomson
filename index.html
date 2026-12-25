@@ -96,24 +96,23 @@
     <ul>
       <li><strong>Repulsive Coulomb force</strong> from every other particle: F = k / r² along the line joining them (k = 0.1)</li>
       <li><strong>Linear fluid friction</strong> f = −c<sub>f</sub>·v (c<sub>f</sub> = 0.1), to drain the kinetic energy</li>
-      <li><strong>The normal component of the net force is cancelled</strong> (via a dot product), so motion stays tangential to the sphere</li>
-      <li><strong>Euler integration</strong>: v ← v + dt·F, p ← p + dt·v (dt = 0.1), then each particle is re-projected onto the sphere</li>
+      <li><strong>The normal component of the net force is cancelled</strong> (via a dot product), and each position is re-projected onto the sphere</li>
+      <li><strong>Explicit Euler integration</strong>: forces use the old state, p uses the old velocity, and then velocity is updated (dt = 0.1)</li>
     </ul>
-    <pre>v(t+dt) = v(t) + dt · F        p(t+dt) = p(t) + dt · v(t)        then normalize p</pre>
+    <pre>F = F(old p, old v)    p(t+dt) = normalize(p(t) + dt · v(t))    v(t+dt) = v(t) + dt · F</pre>
     <p>
-      Initial placements compared in the project: random points in the cube [−1,1]³ projected on the sphere
-      (bad: corners), purely random angles θ, φ (bad: points clump at the poles — the code comments call it a
-      “contre-exemple”), the normal-deviate and trigonometric methods, and a <strong>spiral placement</strong>
-      with constant h<sub>w</sub> = 3.6 (after Hardin &amp; Saff).
+      The demo offers a uniform random initializer (z uniform on [−1,1], angle uniform),
+      the historical cube-projection and random-angle initializers (both intentionally
+      non-uniform), and a <strong>spiral placement</strong> with constant h<sub>w</sub> = 3.6
+      (after Hardin &amp; Saff).
     </p>
   </section>
 
   <section>
     <h2>Live demo</h2>
     <p>
-      A small in-browser re-implementation of the 2006 OCaml program: same forces, same Euler scheme,
-      and the same three projections (x–y, y–z, x–z) with depth-based coloring that the original drew
-      with Caml’s <code>Graphics</code> library.
+      A small in-browser implementation of the OCaml core: same forces, explicit Euler scheme,
+      and the same three projections (x–y, y–z, x–z) with depth-based coloring.
     </p>
     <div id="controls">
       <label>n = <span id="n-val">20</span>
@@ -121,7 +120,9 @@
       </label>
       <label>init
         <select id="init-sel">
-          <option value="random">random (cube projection)</option>
+          <option value="random">random (uniform)</option>
+          <option value="cube">cube projection (non-uniform)</option>
+          <option value="angles">random angles (non-uniform)</option>
           <option value="spiral">spiral (hw = 3.6)</option>
         </select>
       </label>
@@ -134,11 +135,11 @@
       <div class="view"><canvas id="cv-xz" width="220" height="220"></canvas><div class="lbl">projection x–z</div></div>
     </div>
     <div id="stats">Ep = … · min distance = … · iterations = 0</div>
-    <p class="note">Ep = Σ 1/d over all pairs, exactly as in the OCaml code (<code>energie_potentielle</code>). Watch it fall toward the minimum — try n = 4 (tetrahedron), n = 12 (icosahedron) or n = 20 (dodecahedron).</p>
+    <p class="note">Ep = Σ 1/d over all pairs, as in <code>Simulation.energy</code>. Watch it fall toward the minimum — try n = 4 (tetrahedron), n = 12 (icosahedron) or n = 20 (dodecahedron).</p>
   </section>
 
   <section>
-    <h2>Results obtained in 2006</h2>
+    <h2>Historical results from the 2006 report</h2>
     <table>
       <tr><th>n</th><th>structure found</th><th>energy E<sub>p</sub></th></tr>
       <tr><td>2</td><td>two antipodal points (distance 2)</td><td>0.5 (from 1.3 initially)</td></tr>
@@ -149,9 +150,9 @@
       <tr><td>100 / 2000</td><td>large-n runs; 2000-point spiral placement displayed</td><td>—</td></tr>
     </table>
     <p>
-      The computed minima match the published values (e.g. Morris, Deaven &amp; Ho, 1996, genetic-algorithm
-      search). Without friction the energy oscillates and the system can regress — the friction term is what
-      makes the descent work. The spiral placement gives a near-optimal but not always best starting point.
+      These are historical report values, not claims re-verified by this repository. The test suite includes
+      analytic checks for the antipodal and tetrahedral configurations. Without friction the energy can
+      oscillate; friction is intended to damp the motion. The spiral placement is only one possible start.
     </p>
   </section>
 
@@ -184,33 +185,22 @@
     <h2>Project files</h2>
     <table>
       <tr><th>file</th><th>what it is</th></tr>
-      <tr><td><code>thomson.ml</code></td><td>The OCaml simulation — the single source kept in version control: parameterized <code>lancer nombre tentatives</code> (run any n from the toplevel), best-configuration save, three-projection graphics. The original 2006 source (<code>ocaml 38 bis avec nombre.ml</code>) is kept locally in <code>archive/</code> and intentionally not committed.</td></tr>
-      <tr><td><code>archive/</code></td><td>The original 2006 files, kept locally and intentionally not committed (git-ignored): the OCaml source, the written report <code>rédaction tipe sans les annexes.pdf</code> (problem statement, model, results, Platonic-solid geometry, bibliography) and <code>fiche synoptique actuelle.pdf</code>.</td></tr>
+      <tr><td><code>simulation.ml</code></td><td>Pure OCaml simulation core: energy, forces, explicit Euler steps, initializers, and best-state tracking.</td></tr>
+      <tr><td><code>thomson.ml</code> / <code>main.ml</code></td><td>Three-projection graphics and the command-line driver.</td></tr>
+      <tr><td><code>test_simulation.ml</code> / <code>Makefile</code></td><td>Regression tests and reproducible build commands.</td></tr>
+      <tr><td><code>index.html</code></td><td>This project page and the browser demo.</td></tr>
+      <tr><td><code>archive/</code></td><td>Ignored local originals; not required to build or test the project.</td></tr>
     </table>
   </section>
 
   <section>
-    <h2>Code re-check (this review)</h2>
+    <h2>Regression checks</h2>
     <p>
-      The issues below were found by re-executing the original 2006 source (<code>archive/ocaml 38 bis avec nombre.ml</code>)
-      as a line-by-line port of the exact OCaml semantics,
-      and have since been fixed in <code>thomson.ml</code>, the only source kept in version control
-      (the original is kept locally in <code>archive/</code>, not committed — see the README for the list of AI-assisted changes).
-      The fixed code still converges to the published minima (n=4 → 3.6742346, n=20 → 150.8815683).
-      Re-running the original code (OCaml arrays keep reference semantics) shows the physics checks out and reproduces the report’s numbers exactly:
+      <code>make test</code> builds and runs the pure OCaml tests without graphics.
+      They cover analytic antipodal and tetrahedral energies, explicit Euler ordering,
+      deep copying of the best state, single-particle spiral initialization, and invalid input.
+      The browser demo uses the same update order and initializer formulas.
     </p>
-    <ul>
-      <li>Force model: repulsive Coulomb <code>k/r²</code> with action–reaction pairing, tangential projection via dot product with the outward normal, re-projection onto the sphere — sign verified numerically (force on (1,0,0) from (−1,0,0) = +0.025 x̂).</li>
-      <li>Convergence, as reported in the 2006 write-up: n=2 → Ep = 0.5 (antipodal, distance 2; 1.3 initially, after 65 000 iterations); n=4 → Ep = 3.6742346 with all 6 distances = 1.632993… (tetrahedron; 7.406… initially, 30 000 iterations); n=20 → Ep = 150.8815683, the published value. Spiral init (h<sub>w</sub>=3.6) stays finite up to n=2000 (the report displays a 2000-point spiral placement).</li>
-    </ul>
-    <p>Quirks found while reading the code closely:</p>
-    <ul>
-      <li><code>verifier</code> does <code>sauvegarde.(i) &lt;- systeme.(i)</code> — a <em>reference</em> copy, so the “best configuration” aliases the live system and keeps mutating (confirmed: same array object). The recorded energy <code>ep</code> is still correct, so reported energies are unaffected; but <code>afficher_meilleur</code> cannot show the true best state.</li>
-      <li><code>afficher_meilleur</code> in the original source draws the live <code>systeme</code> in the graphics while printing <code>sauvegarde</code>’s coordinates — inconsistent, probably meant <code>sauvegarde</code>.</li>
-      <li>In <code>action_sur_le_systeme</code>, <code>multiplier_vecteur_facteur v dt</code> mutates the stored velocity in place <em>before</em> <code>v += F·dt</code>, so the code integrates <code>v ← dt·v + dt·F</code> instead of the documented Euler <code>v ← v + dt·F</code> (extra factor dt = 0.1 on velocity memory — confirmed numerically). Harmless here because friction already damps the system, and results still match theory exactly.</li>
-      <li><code>placerspirale</code> divides by <code>nombre - 1</code>: with n = 1 it silently produces NaN positions (no guard for n &lt; 2).</li>
-      <li>Minor: <code>Graphics.rgb 1000 c 100</code> passes out-of-range color components (c = z·10000); it still works as a depth cue. The files are toplevel scripts (<code>#use</code>, <code>#load</code>), not directly <code>ocamlc</code>-compilable.</li>
-    </ul>
   </section>
 
   <section>
@@ -238,6 +228,7 @@
   const CF = 0.1;   // friction coefficient
   const DT = 0.1;   // time step
   const HW = 3.6;   // spiral placement constant
+  const EPSILON = 1e-9;
 
   let n = 20;
   let particles = [];   // {p:[x,y,z], v:[x,y,z]}
@@ -259,14 +250,57 @@
 
   const rand = (a, b) => a + Math.random() * (b - a);
 
+  function measure() {
+    let ep = 0, dmin = Infinity;
+    for (let i = 0; i < n; i++) {
+      const a = particles[i].p;
+      for (let j = i + 1; j < n; j++) {
+        const b = particles[j].p;
+        const dx = a[0] - b[0], dy = a[1] - b[1], dz = a[2] - b[2];
+        const r = Math.hypot(dx, dy, dz);
+        if (r < dmin) dmin = r;
+        ep += r < EPSILON ? Infinity : 1 / r;
+      }
+    }
+    return { ep, dmin };
+  }
+
   function initRandom() {
     particles = [];
     for (let i = 0; i < n; i++) {
+      const z = rand(-1, 1);
+      const phi = rand(0, 2 * Math.PI);
+      const radius = Math.sqrt(Math.max(0, 1 - z * z));
+      particles.push({
+        p: [radius * Math.cos(phi), radius * Math.sin(phi), z],
+        v: [0, 0, 0],
+      });
+    }
+  }
+
+  function initCube() {
+    particles = [];
+    for (let i = 0; i < n; i++) {
       let x, y, z, l2;
-      do { x = rand(-1, 1); y = rand(-1, 1); z = rand(-1, 1); l2 = x*x + y*y + z*z; }
-      while (l2 < 1e-6);
+      do {
+        x = rand(-1, 1); y = rand(-1, 1); z = rand(-1, 1);
+        l2 = x*x + y*y + z*z;
+      } while (l2 < EPSILON * EPSILON);
       const l = Math.sqrt(l2);
       particles.push({ p: [x/l, y/l, z/l], v: [0, 0, 0] });
+    }
+  }
+
+  function initAngles() {
+    particles = [];
+    for (let i = 0; i < n; i++) {
+      const theta = Math.PI * Math.random();
+      const phi = 2 * Math.PI * Math.random();
+      particles.push({
+        p: [Math.sin(theta) * Math.cos(phi),
+            Math.sin(theta) * Math.sin(phi), Math.cos(theta)],
+        v: [0, 0, 0],
+      });
     }
   }
 
@@ -275,7 +309,7 @@
     const k = HW / Math.sqrt(n);
     let phi = 0;
     for (let i = 0; i < n; i++) {
-      const h = (2 * i) / (n - 1) - 1;               // h in [-1, 1]
+      const h = n > 1 ? (2 * i) / (n - 1) - 1 : 1;
       const teta = Math.acos(Math.max(-1, Math.min(1, h)));
       if (i === 0 || i === n - 1) phi = 0;
       else phi = (phi + k / Math.sqrt(Math.max(1e-12, 1 - h * h))) % (2 * Math.PI);
@@ -286,46 +320,63 @@
     }
   }
 
-  function reset() {
-    iter = 0;
-    if (initSel.value === 'spiral') initSpiral(); else initRandom();
+  function updateStats() {
+    if (!lastStats) return;
+    statsEl.textContent =
+      `Ep = ${lastStats.ep.toFixed(6)}  ·  min distance = ${lastStats.dmin.toFixed(6)}  ·  iterations = ${iter}`;
   }
 
-  // One Euler step, mirroring action_sur_le_systeme + retour_sur_sphere
+  function reset() {
+    iter = 0;
+    if (initSel.value === 'spiral') initSpiral();
+    else if (initSel.value === 'cube') initCube();
+    else if (initSel.value === 'angles') initAngles();
+    else initRandom();
+    lastStats = measure();
+    updateStats();
+  }
+
+  // Explicit Euler: forces use the old state, and position uses old velocity.
   function step() {
     const F = particles.map(() => [0, 0, 0]);
-    let ep = 0, dmin = Infinity;
     for (let i = 0; i < n; i++) {
       const a = particles[i].p;
       for (let j = i + 1; j < n; j++) {
         const b = particles[j].p;
         const dx = a[0] - b[0], dy = a[1] - b[1], dz = a[2] - b[2];
         const r2 = dx*dx + dy*dy + dz*dz;
-        const r = Math.sqrt(r2);
-        if (r < 1e-9) continue;
-        ep += 1 / r;
-        if (r < dmin) dmin = r;
-        const f = K / (r2 * r);                    // k/r^2 along (a-b)/r
-        F[i][0] += f * dx; F[i][1] += f * dy; F[i][2] += f * dz;
-        F[j][0] -= f * dx; F[j][1] -= f * dy; F[j][2] -= f * dz;
+        if (r2 > EPSILON * EPSILON) {
+          const r = Math.sqrt(r2);
+          const f = K / (r2 * r);                  // k/r^2 along (a-b)/r
+          F[i][0] += f * dx; F[i][1] += f * dy; F[i][2] += f * dz;
+          F[j][0] -= f * dx; F[j][1] -= f * dy; F[j][2] -= f * dz;
+        }
       }
     }
     for (let i = 0; i < n; i++) {
       const p = particles[i].p, v = particles[i].v, f = F[i];
-      // friction
-      f[0] -= CF * v[0]; f[1] -= CF * v[1]; f[2] -= CF * v[2];
-      // remove normal component: F -= (F . p) p   (p is unit)
-      const dot = f[0]*p[0] + f[1]*p[1] + f[2]*p[2];
-      f[0] -= dot * p[0]; f[1] -= dot * p[1]; f[2] -= dot * p[2];
-      // integrate
-      v[0] += f[0] * DT; v[1] += f[1] * DT; v[2] += f[2] * DT;
-      p[0] += v[0] * DT; p[1] += v[1] * DT; p[2] += v[2] * DT;
-      // re-project on the sphere
-      const l = Math.hypot(p[0], p[1], p[2]) || 1;
-      p[0] /= l; p[1] /= l; p[2] /= l;
+      const oldP = [p[0], p[1], p[2]];
+      const oldV = [v[0], v[1], v[2]];
+      // friction, using the old velocity
+      f[0] -= CF * oldV[0]; f[1] -= CF * oldV[1]; f[2] -= CF * oldV[2];
+      // remove the normal component using the old position
+      const dot = f[0]*oldP[0] + f[1]*oldP[1] + f[2]*oldP[2];
+      f[0] -= dot * oldP[0]; f[1] -= dot * oldP[1]; f[2] -= dot * oldP[2];
+      // explicit Euler: p uses old v, then v uses the tangential force
+      p[0] += oldV[0] * DT; p[1] += oldV[1] * DT; p[2] += oldV[2] * DT;
+      v[0] = oldV[0] + f[0] * DT;
+      v[1] = oldV[1] + f[1] * DT;
+      v[2] = oldV[2] + f[2] * DT;
+      // re-project on the sphere, retaining the old point if the step collapses
+      const l = Math.hypot(p[0], p[1], p[2]);
+      if (l > EPSILON) {
+        p[0] /= l; p[1] /= l; p[2] /= l;
+      } else {
+        p[0] = oldP[0]; p[1] = oldP[1]; p[2] = oldP[2];
+      }
     }
     iter++;
-    return { ep, dmin };
+    return measure();
   }
 
   function depthColor(d) {
@@ -360,10 +411,7 @@
       for (let s = 0; s < steps; s++) lastStats = step();
     }
     render();
-    if (lastStats && iter % 5 < 10) {
-      statsEl.textContent =
-        `Ep = ${lastStats.ep.toFixed(6)}  ·  min distance = ${lastStats.dmin.toFixed(6)}  ·  iterations = ${iter}`;
-    }
+    if (lastStats) updateStats();
     requestAnimationFrame(frame);
   }
 
