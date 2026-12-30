@@ -30,6 +30,19 @@ let pi = 3.14159265358979323846
 let two_pi = 2. *. pi
 let epsilon = 1e-9
 
+let is_finite value =
+  match classify_float value with
+  | FP_normal | FP_subnormal | FP_zero -> true
+  | FP_infinite | FP_nan -> false
+
+let validate_parameters params =
+  if not (is_finite params.coulomb_k) || params.coulomb_k < 0. then
+    invalid_arg "Simulation: coulomb_k must be finite and nonnegative";
+  if not (is_finite params.friction) || params.friction < 0. then
+    invalid_arg "Simulation: friction must be finite and nonnegative";
+  if not (is_finite params.dt) || params.dt <= 0. then
+    invalid_arg "Simulation: dt must be finite and positive"
+
 let create n =
   if n < 1 then invalid_arg "Simulation.create: n must be at least 1";
   let particles =
@@ -71,6 +84,24 @@ let copy_system system =
   in
   { n = system.n; particles = particles }
 
+let validate_system system =
+  Array.iteri
+    (fun i particle ->
+      if norm particle.position <= epsilon then
+        invalid_arg
+          (Printf.sprintf "Simulation: particle %d has no valid position" i))
+    system.particles;
+  for i = 0 to system.n - 2 do
+    for j = i + 1 to system.n - 1 do
+      if distance system.particles.(i).position system.particles.(j).position
+         < epsilon
+      then
+        invalid_arg
+          (Printf.sprintf
+             "Simulation: particles %d and %d are coincident" i j)
+    done
+  done
+
 let energy system =
   let total = ref 0. in
   for i = 0 to system.n - 2 do
@@ -96,6 +127,8 @@ let min_distance system =
   !result
 
 let forces params system =
+  validate_parameters params;
+  validate_system system;
   let result = Array.init system.n (fun _ -> [| 0.; 0.; 0. |]) in
   for i = 0 to system.n - 2 do
     for j = i + 1 to system.n - 1 do
@@ -103,17 +136,22 @@ let forces params system =
       let b = system.particles.(j).position in
       let delta = sub a b in
       let r2 = dot delta delta in
-      if r2 > epsilon *. epsilon then begin
-        let r = sqrt r2 in
-        let force = scale delta (params.coulomb_k /. (r2 *. r)) in
-        result.(i) <- add result.(i) force;
-        result.(j) <- sub result.(j) force
-      end
+      let r = sqrt r2 in
+      let force = scale delta (params.coulomb_k /. (r2 *. r)) in
+      result.(i) <- add result.(i) force;
+      result.(j) <- sub result.(j) force
     done
   done;
   result
 
-let step params system =
+let project_tangent vector position =
+  let position_norm = norm position in
+  if position_norm <= epsilon then
+    invalid_arg "Simulation: cannot project onto an invalid position";
+  let normal = scale position (1. /. position_norm) in
+  sub vector (scale normal (dot vector normal))
+
+let step ?(project_velocity = true) params system =
   let current_forces = forces params system in
   for i = 0 to system.n - 1 do
     let particle = system.particles.(i) in
@@ -121,15 +159,8 @@ let step params system =
     let old_velocity = Array.copy particle.velocity in
     let friction = scale old_velocity (-1. *. params.friction) in
     let total_force = add current_forces.(i) friction in
-    let position_norm = norm old_position in
-    let tangential_force =
-      if position_norm > epsilon then begin
-        let normal = scale old_position (1. /. position_norm) in
-        sub total_force (scale normal (dot total_force normal))
-      end else
-        total_force
-    in
-    let new_velocity =
+    let tangential_force = project_tangent total_force old_position in
+    let updated_velocity =
       add old_velocity (scale tangential_force params.dt)
     in
     let new_position =
@@ -139,25 +170,36 @@ let step params system =
       if norm new_position > epsilon then normalize new_position
       else old_position
     in
+    let new_velocity =
+      if project_velocity then
+        project_tangent updated_velocity normalized_position
+      else
+        updated_velocity
+    in
     particle.velocity <- new_velocity;
     particle.position <- normalized_position
   done
 
-let random_uniform system =
+let random_float rng =
+  match rng with
+  | Some state -> Random.State.float state 1.
+  | None -> Random.float 1.
+
+let random_uniform ?rng system =
   for i = 0 to system.n - 1 do
-    let z = 2. *. Random.float 1. -. 1. in
-    let phi = two_pi *. Random.float 1. in
+    let z = 2. *. random_float rng -. 1. in
+    let phi = two_pi *. random_float rng in
     let radius = sqrt (max 0. (1. -. z *. z)) in
     set_position system i
       [| radius *. cos phi; radius *. sin phi; z |];
     system.particles.(i).velocity <- [| 0.; 0.; 0. |]
   done
 
-let random_cube system =
+let random_cube ?rng system =
   let rec sample () =
-    let x = 2. *. Random.float 1. -. 1. in
-    let y = 2. *. Random.float 1. -. 1. in
-    let z = 2. *. Random.float 1. -. 1. in
+    let x = 2. *. random_float rng -. 1. in
+    let y = 2. *. random_float rng -. 1. in
+    let z = 2. *. random_float rng -. 1. in
     if x *. x +. y *. y +. z *. z < epsilon *. epsilon then sample ()
     else [| x; y; z |]
   in
@@ -166,10 +208,10 @@ let random_cube system =
     system.particles.(i).velocity <- [| 0.; 0.; 0. |]
   done
 
-let random_angles system =
+let random_angles ?rng system =
   for i = 0 to system.n - 1 do
-    let theta = pi *. Random.float 1. in
-    let phi = two_pi *. Random.float 1. in
+    let theta = pi *. random_float rng in
+    let phi = two_pi *. random_float rng in
     set_position system i
       [| sin theta *. cos phi; sin theta *. sin phi; cos theta |];
     system.particles.(i).velocity <- [| 0.; 0.; 0. |]
@@ -203,13 +245,15 @@ let spiral system =
     system.particles.(i).velocity <- [| 0.; 0.; 0. |]
   done
 
-let evolve params system steps =
+let evolve ?(project_velocity = true) params system steps =
   if steps < 0 then invalid_arg "Simulation.evolve: steps must be nonnegative";
+  validate_parameters params;
+  validate_system system;
   let initial_energy = energy system in
   let best = ref (copy_system system) in
   let best_energy = ref initial_energy in
   for _ = 1 to steps do
-    step params system;
+    step ~project_velocity params system;
     let current_energy = energy system in
     if current_energy < !best_energy then begin
       best := copy_system system;

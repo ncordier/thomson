@@ -23,6 +23,10 @@ let draw_system system =
   draw_projection system 1 2 0 550. 200. radius;
   draw_projection system 0 2 1 900. 200. radius
 
+let show system =
+  Graphics.open_graph "";
+  draw_system system
+
 let print_vector vector =
   Printf.printf "[| ";
   Array.iteri
@@ -48,19 +52,23 @@ let print_system system =
     system.particles;
   Printf.printf "\n|]\n"
 
-let run ?(init = "uniform") n steps =
+let run ?(init = "uniform") ?(seed = 0) ?(project_velocity = true) n steps =
+  let rng = Random.State.make [| seed |] in
   let system = create n in
   (match init with
-   | "uniform" -> random_uniform system
-   | "cube" -> random_cube system
-   | "angles" -> random_angles system
+   | "uniform" -> random_uniform ~rng system
+   | "cube" -> random_cube ~rng system
+   | "angles" -> random_angles ~rng system
    | "spiral" -> spiral system
    | _ -> invalid_arg "Thomson.run: unknown initializer");
-  let result = evolve default_parameters system steps in
-  Graphics.open_graph "";
-  draw_system result.best;
+  let result =
+    evolve ~project_velocity default_parameters system steps
+  in
+  show result.best;
   print_system result.best;
+  Printf.printf "seed = %d\n" seed;
   Printf.printf "initial Ep = %.17g\n" result.initial_energy;
+  Printf.printf "final Ep = %.17g\n" result.final_energy;
   Printf.printf "best Ep = %.17g\n" result.best_energy;
   Printf.printf "min distance = %.17g\n" (min_distance result.best);
   (result.initial_energy, result.best_energy)

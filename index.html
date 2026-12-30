@@ -48,10 +48,12 @@
   #controls { display: flex; gap: 12px; flex-wrap: wrap; align-items: center; margin: 12px 0; }
   #controls label { color: var(--muted); font-size: 0.9rem; }
   #controls input[type=range] { vertical-align: middle; }
-  #controls select, #controls button {
+  #controls select, #controls button, #controls input[type=number] {
     background: #21262d; color: var(--text); border: 1px solid var(--border);
-    border-radius: 6px; padding: 6px 12px; font-size: 0.9rem; cursor: pointer;
+    border-radius: 6px; padding: 6px 12px; font-size: 0.9rem;
   }
+  #controls select, #controls button { cursor: pointer; }
+  #controls input[type=number] { width: 9rem; }
   #controls button:hover { border-color: var(--accent); }
   #stats { font-family: ui-monospace, monospace; font-size: 0.88rem; color: var(--accent2); }
   .note { color: var(--muted); font-size: 0.85rem; margin-top: 10px; }
@@ -92,14 +94,15 @@
 
   <section>
     <h2>The simulation model</h2>
-    <p>Each particle has a position and a velocity on the unit sphere. Every time step:</p>
+    <p>Each particle has a position on the unit sphere and a velocity. Every time step:</p>
     <ul>
       <li><strong>Repulsive Coulomb force</strong> from every other particle: F = k / r² along the line joining them (k = 0.1)</li>
       <li><strong>Linear fluid friction</strong> f = −c<sub>f</sub>·v (c<sub>f</sub> = 0.1), to drain the kinetic energy</li>
       <li><strong>The normal component of the net force is cancelled</strong> (via a dot product), and each position is re-projected onto the sphere</li>
       <li><strong>Explicit Euler integration</strong>: forces use the old state, p uses the old velocity, and then velocity is updated (dt = 0.1)</li>
+      <li><strong>Tangent velocity projection</strong>: the updated velocity is projected onto the new tangent plane; the OCaml <code>--historical-integrator</code> option retains the original radial components</li>
     </ul>
-    <pre>F = F(old p, old v)    p(t+dt) = normalize(p(t) + dt · v(t))    v(t+dt) = v(t) + dt · F</pre>
+    <pre>F = F(old p, old v)    p(t+dt) = normalize(p(t) + dt · v(t))    v(t+dt) = tangent(v(t) + dt · F)</pre>
     <p>
       The demo offers a uniform random initializer (z uniform on [−1,1], angle uniform),
       the historical cube-projection and random-angle initializers (both intentionally
@@ -126,16 +129,21 @@
           <option value="spiral">spiral (hw = 3.6)</option>
         </select>
       </label>
+      <label>seed
+        <input type="number" id="seed-input" min="0" max="4294967295" step="1">
+      </label>
+      <button id="btn-seed">New seed</button>
       <button id="btn-run">Pause</button>
       <button id="btn-reset">Reset</button>
+      <label><input type="checkbox" id="show-best"> show best</label>
     </div>
     <div id="demo-views">
       <div class="view"><canvas id="cv-xy" width="220" height="220"></canvas><div class="lbl">projection x–y</div></div>
       <div class="view"><canvas id="cv-yz" width="220" height="220"></canvas><div class="lbl">projection y–z</div></div>
       <div class="view"><canvas id="cv-xz" width="220" height="220"></canvas><div class="lbl">projection x–z</div></div>
     </div>
-    <div id="stats">Ep = … · min distance = … · iterations = 0</div>
-    <p class="note">Ep = Σ 1/d over all pairs, as in <code>Simulation.energy</code>. Watch it fall toward the minimum — try n = 4 (tetrahedron), n = 12 (icosahedron) or n = 20 (dodecahedron).</p>
+    <div id="stats">Ep = … · best Ep = … · min distance = … · iterations = 0</div>
+    <p class="note">Ep = Σ 1/d over all pairs, as in <code>Simulation.energy</code>. Follow the current and best-so-far energy; the result is a local low-energy configuration, not a guaranteed global minimum. Reset reuses the seed, while <em>New seed</em> starts a different reproducible run.</p>
   </section>
 
   <section>
@@ -185,10 +193,13 @@
     <h2>Project files</h2>
     <table>
       <tr><th>file</th><th>what it is</th></tr>
-      <tr><td><code>simulation.ml</code></td><td>Pure OCaml simulation core: energy, forces, explicit Euler steps, initializers, and best-state tracking.</td></tr>
-      <tr><td><code>thomson.ml</code> / <code>main.ml</code></td><td>Three-projection graphics and the command-line driver.</td></tr>
-      <tr><td><code>test_simulation.ml</code> / <code>Makefile</code></td><td>Regression tests and reproducible build commands.</td></tr>
-      <tr><td><code>index.html</code></td><td>This project page and the browser demo.</td></tr>
+      <tr><td><code>simulation.ml</code></td><td>Pure OCaml simulation core: energy, forces, explicit Euler steps, seeded initializers, and best-state tracking.</td></tr>
+      <tr><td><code>optimizer.ml</code></td><td>Tangent-gradient descent with backtracking line search and reproducible multi-start runs.</td></tr>
+      <tr><td><code>cli.ml</code> / <code>main.ml</code></td><td>Headless command-line driver with text, JSON, and CSV output.</td></tr>
+      <tr><td><code>thomson.ml</code> / <code>graphics_main.ml</code></td><td>Three-projection graphics and the graphical entry point.</td></tr>
+      <tr><td><code>test_simulation.ml</code> / <code>test_demo.js</code></td><td>OCaml regression tests and browser smoke tests.</td></tr>
+      <tr><td><code>index.html</code> / <code>demo.js</code></td><td>This project page and the seeded browser demo with best-state tracking.</td></tr>
+      <tr><td><code>Makefile</code></td><td>Reproducible build, test, run, and clean commands.</td></tr>
       <tr><td><code>archive/</code></td><td>Ignored local originals; not required to build or test the project.</td></tr>
     </table>
   </section>
@@ -196,10 +207,11 @@
   <section>
     <h2>Regression checks</h2>
     <p>
-      <code>make test</code> builds and runs the pure OCaml tests without graphics.
-      They cover analytic antipodal and tetrahedral energies, explicit Euler ordering,
-      deep copying of the best state, single-particle spiral initialization, and invalid input.
-      The browser demo uses the same update order and initializer formulas.
+      <code>make test</code> builds and runs 15 pure OCaml tests without graphics.
+      They cover analytic energies, explicit Euler ordering, tangent velocity projection,
+      historical-integrator compatibility, deep copying, numerical invariants, invalid input,
+      seeded reproducibility, and line-search convergence. <code>make test-js</code> runs
+      two browser smoke tests. The demo uses the same projected update order and initializer formulas.
     </p>
   </section>
 
@@ -218,219 +230,10 @@
 
 <footer>
   TIPE 2006 · « Répartition uniforme de points sur une sphère » · OCaml / Caml Light, 2006.
-  This page is a standalone summary with a live JavaScript port of the original simulation.
+  This page is a project summary with a live JavaScript port of the original simulation.
 </footer>
 
-<script>
-(() => {
-  // Same constants as the 2006 OCaml code
-  const K = 0.1;    // Coulomb constant
-  const CF = 0.1;   // friction coefficient
-  const DT = 0.1;   // time step
-  const HW = 3.6;   // spiral placement constant
-  const EPSILON = 1e-9;
-
-  let n = 20;
-  let particles = [];   // {p:[x,y,z], v:[x,y,z]}
-  let running = true;
-  let iter = 0;
-
-  const views = [
-    { cv: document.getElementById('cv-xy'), ax: [0, 1], depth: 2 },
-    { cv: document.getElementById('cv-yz'), ax: [1, 2], depth: 0 },
-    { cv: document.getElementById('cv-xz'), ax: [0, 2], depth: 1 },
-  ].map(v => ({ ...v, ctx: v.cv.getContext('2d') }));
-
-  const statsEl = document.getElementById('stats');
-  const nRange = document.getElementById('n-range');
-  const nVal = document.getElementById('n-val');
-  const initSel = document.getElementById('init-sel');
-  const btnRun = document.getElementById('btn-run');
-  const btnReset = document.getElementById('btn-reset');
-
-  const rand = (a, b) => a + Math.random() * (b - a);
-
-  function measure() {
-    let ep = 0, dmin = Infinity;
-    for (let i = 0; i < n; i++) {
-      const a = particles[i].p;
-      for (let j = i + 1; j < n; j++) {
-        const b = particles[j].p;
-        const dx = a[0] - b[0], dy = a[1] - b[1], dz = a[2] - b[2];
-        const r = Math.hypot(dx, dy, dz);
-        if (r < dmin) dmin = r;
-        ep += r < EPSILON ? Infinity : 1 / r;
-      }
-    }
-    return { ep, dmin };
-  }
-
-  function initRandom() {
-    particles = [];
-    for (let i = 0; i < n; i++) {
-      const z = rand(-1, 1);
-      const phi = rand(0, 2 * Math.PI);
-      const radius = Math.sqrt(Math.max(0, 1 - z * z));
-      particles.push({
-        p: [radius * Math.cos(phi), radius * Math.sin(phi), z],
-        v: [0, 0, 0],
-      });
-    }
-  }
-
-  function initCube() {
-    particles = [];
-    for (let i = 0; i < n; i++) {
-      let x, y, z, l2;
-      do {
-        x = rand(-1, 1); y = rand(-1, 1); z = rand(-1, 1);
-        l2 = x*x + y*y + z*z;
-      } while (l2 < EPSILON * EPSILON);
-      const l = Math.sqrt(l2);
-      particles.push({ p: [x/l, y/l, z/l], v: [0, 0, 0] });
-    }
-  }
-
-  function initAngles() {
-    particles = [];
-    for (let i = 0; i < n; i++) {
-      const theta = Math.PI * Math.random();
-      const phi = 2 * Math.PI * Math.random();
-      particles.push({
-        p: [Math.sin(theta) * Math.cos(phi),
-            Math.sin(theta) * Math.sin(phi), Math.cos(theta)],
-        v: [0, 0, 0],
-      });
-    }
-  }
-
-  function initSpiral() {
-    particles = [];
-    const k = HW / Math.sqrt(n);
-    let phi = 0;
-    for (let i = 0; i < n; i++) {
-      const h = n > 1 ? (2 * i) / (n - 1) - 1 : 1;
-      const teta = Math.acos(Math.max(-1, Math.min(1, h)));
-      if (i === 0 || i === n - 1) phi = 0;
-      else phi = (phi + k / Math.sqrt(Math.max(1e-12, 1 - h * h))) % (2 * Math.PI);
-      particles.push({
-        p: [Math.sin(teta) * Math.cos(phi), Math.sin(teta) * Math.sin(phi), Math.cos(teta)],
-        v: [0, 0, 0],
-      });
-    }
-  }
-
-  function updateStats() {
-    if (!lastStats) return;
-    statsEl.textContent =
-      `Ep = ${lastStats.ep.toFixed(6)}  ·  min distance = ${lastStats.dmin.toFixed(6)}  ·  iterations = ${iter}`;
-  }
-
-  function reset() {
-    iter = 0;
-    if (initSel.value === 'spiral') initSpiral();
-    else if (initSel.value === 'cube') initCube();
-    else if (initSel.value === 'angles') initAngles();
-    else initRandom();
-    lastStats = measure();
-    updateStats();
-  }
-
-  // Explicit Euler: forces use the old state, and position uses old velocity.
-  function step() {
-    const F = particles.map(() => [0, 0, 0]);
-    for (let i = 0; i < n; i++) {
-      const a = particles[i].p;
-      for (let j = i + 1; j < n; j++) {
-        const b = particles[j].p;
-        const dx = a[0] - b[0], dy = a[1] - b[1], dz = a[2] - b[2];
-        const r2 = dx*dx + dy*dy + dz*dz;
-        if (r2 > EPSILON * EPSILON) {
-          const r = Math.sqrt(r2);
-          const f = K / (r2 * r);                  // k/r^2 along (a-b)/r
-          F[i][0] += f * dx; F[i][1] += f * dy; F[i][2] += f * dz;
-          F[j][0] -= f * dx; F[j][1] -= f * dy; F[j][2] -= f * dz;
-        }
-      }
-    }
-    for (let i = 0; i < n; i++) {
-      const p = particles[i].p, v = particles[i].v, f = F[i];
-      const oldP = [p[0], p[1], p[2]];
-      const oldV = [v[0], v[1], v[2]];
-      // friction, using the old velocity
-      f[0] -= CF * oldV[0]; f[1] -= CF * oldV[1]; f[2] -= CF * oldV[2];
-      // remove the normal component using the old position
-      const dot = f[0]*oldP[0] + f[1]*oldP[1] + f[2]*oldP[2];
-      f[0] -= dot * oldP[0]; f[1] -= dot * oldP[1]; f[2] -= dot * oldP[2];
-      // explicit Euler: p uses old v, then v uses the tangential force
-      p[0] += oldV[0] * DT; p[1] += oldV[1] * DT; p[2] += oldV[2] * DT;
-      v[0] = oldV[0] + f[0] * DT;
-      v[1] = oldV[1] + f[1] * DT;
-      v[2] = oldV[2] + f[2] * DT;
-      // re-project on the sphere, retaining the old point if the step collapses
-      const l = Math.hypot(p[0], p[1], p[2]);
-      if (l > EPSILON) {
-        p[0] /= l; p[1] /= l; p[2] /= l;
-      } else {
-        p[0] = oldP[0]; p[1] = oldP[1]; p[2] = oldP[2];
-      }
-    }
-    iter++;
-    return measure();
-  }
-
-  function depthColor(d) {
-    const t = (d + 1) / 2;                          // 0 = far, 1 = near
-    const rC = Math.round(40 + t * (255 - 40));
-    const gC = Math.round(70 + t * (110 - 70));
-    const bC = Math.round(140 + t * (70 - 140));
-    return `rgb(${rC},${gC},${bC})`;
-  }
-
-  function render() {
-    const R = 95, C = 110;
-    for (const view of views) {
-      const ctx = view.ctx;
-      ctx.clearRect(0, 0, 220, 220);
-      ctx.strokeStyle = '#2d333b';
-      ctx.beginPath(); ctx.arc(C, C, R, 0, 2 * Math.PI); ctx.stroke();
-      for (const pt of particles) {
-        const u = pt.p[view.ax[0]], w = pt.p[view.ax[1]], d = pt.p[view.depth];
-        ctx.fillStyle = depthColor(d);
-        ctx.beginPath();
-        ctx.arc(C + u * R, C - w * R, n > 120 ? 2 : 3, 0, 2 * Math.PI);
-        ctx.fill();
-      }
-    }
-  }
-
-  let lastStats = null;
-  function frame() {
-    if (running) {
-      const steps = n <= 50 ? 10 : n <= 120 ? 5 : n <= 250 ? 3 : 2;
-      for (let s = 0; s < steps; s++) lastStats = step();
-    }
-    render();
-    if (lastStats) updateStats();
-    requestAnimationFrame(frame);
-  }
-
-  nRange.addEventListener('input', () => {
-    n = parseInt(nRange.value, 10);
-    nVal.textContent = n;
-    reset();
-  });
-  initSel.addEventListener('change', reset);
-  btnReset.addEventListener('click', reset);
-  btnRun.addEventListener('click', () => {
-    running = !running;
-    btnRun.textContent = running ? 'Pause' : 'Run';
-  });
-
-  reset();
-  requestAnimationFrame(frame);
-})();
-</script>
+<script src="demo.js"></script>
 
 </body>
 </html>
