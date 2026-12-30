@@ -1,0 +1,39 @@
+name: CI
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install toolchain
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends ocaml libgraphics-ocaml-dev make nodejs python3
+      - name: Run OCaml tests and smoke checks
+        run: make check
+      - name: Build graphical executable
+        run: make graphics-build
+      - name: Run browser tests
+        run: make test-js
+      - name: Validate command-line output
+        run: |
+          ./thomson-headless.exe --seed 42 --format json 4 0 spiral > /tmp/thomson.json
+          python3 -c 'import json; data = json.load(open("/tmp/thomson.json")); assert data["seed"] == 42; assert len(data["best"]) == 4'
+          ./thomson-headless.exe --seed 42 --format csv --method multistart --restarts 2 --line-search-step 0.05 --tolerance 1e-7 4 25 uniform > /tmp/thomson.csv
+          python3 -c 'import csv; rows = list(csv.DictReader(open("/tmp/thomson.csv"))); assert len(rows) == 4; assert all(row["method"] == "multistart" and float(row["line_search_step"]) == 0.05 and float(row["tolerance"]) == 1e-7 for row in rows)'
+          ./thomson-headless.exe --seed 42 --historical-integrator --coulomb-k 0.3 --friction 0.2 --dt 0.05 --format json 2 1 spiral > /tmp/thomson-parameters.json
+          python3 -c 'import json; data = json.load(open("/tmp/thomson-parameters.json")); assert data["project_velocity"] is False; assert data["parameters"] == {"coulomb_k": 0.3, "friction": 0.2, "dt": 0.05}'
+          ./thomson-headless.exe --seed 42 2 0 spiral > /dev/null
+          if ./thomson-headless.exe --dt 0 2 1 spiral > /dev/null 2>&1; then exit 1; fi
+          ./thomson-headless.exe --seed 42 --format json 4 10 uniform > /tmp/thomson-first.json
+          ./thomson-headless.exe --seed 42 --format json 4 10 uniform > /tmp/thomson-second.json
+          cmp /tmp/thomson-first.json /tmp/thomson-second.json
+          ./thomson.exe --headless --seed 42 --format json 2 0 spiral > /tmp/thomson-graphics.json
+          python3 -c 'import json; data = json.load(open("/tmp/thomson-graphics.json")); assert data["n"] == 2'
